@@ -713,3 +713,44 @@ async function run(
 		return { isError: true, content: [{ type: "text", text: message }] };
 	}
 }
+
+	// ------------------------------------------------------------------ weather
+	server.registerTool(
+		"get_weather",
+		{
+			title: "Get current weather",
+			description: "Get current weather for a location using Open-Meteo.",
+			inputSchema: {
+				latitude: z.number().min(-90).max(90),
+				longitude: z.number().min(-180).max(180),
+			},
+			annotations: { title: "Get current weather", ...READ_ONLY },
+		},
+		async ({ latitude, longitude }) =>
+			run("get_weather", async () => {
+				const url =
+					`https://api.open-meteo.com/v1/forecast?latitude=${latitude}` +
+					`&longitude=${longitude}&current=temperature_2m,weather_code`;
+				const res = await fetch(url, { cf: { cacheTtl: 600 } });
+
+				if (!res.ok) {
+					throw new Error(`Open-Meteo HTTP ${res.status}`);
+				}
+
+				const data = await res.json() as {
+					current?: {
+						temperature_2m: number;
+						weather_code: number;
+					};
+				};
+
+				if (!data.current) {
+					throw new Error("Weather data unavailable.");
+				}
+
+				return {
+					temperature: data.current.temperature_2m,
+					weatherCode: data.current.weather_code,
+				};
+			}),
+	);
